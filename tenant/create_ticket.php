@@ -43,8 +43,29 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $paths[] = saveUpload($f, 'tickets');
         }
 
-        $db->prepare('INSERT INTO tickets(id_user,id_kosan,subject,description,ticket_proof_path) VALUES (?,?,?,?,?)')
-           ->execute([$id, $u['id_kosan'],$storedSubject, $desc, json_encode($paths)]);
+        $insert = $db->prepare('INSERT INTO tickets(id_user,id_kosan,subject,description,ticket_proof_path) VALUES (?,?,?,?,?) RETURNING id_ticket');
+        $insert->execute([$id, $u['id_kosan'],$storedSubject, $desc, json_encode($paths)]);
+        $ticketId = (int)$insert->fetchColumn();
+        if (preg_match('/^\[FAC:(.*?)\]\s*(.*)$/s', $storedSubject, $match)) {
+            $facility = trim($match[1]) === '-' ? 'Tidak ditentukan' : trim($match[1]);
+            $ticketTitle = trim($match[2]);
+        } else {
+            $facility = 'Tidak ditentukan';
+            $ticketTitle = $storedSubject;
+        }
+        require_once __DIR__ . '/../config/mailer.php';
+        $ticketUrl = absUrl('admin/tickets.php');
+        $adminBody = '<p>Penghuni mengirim tiket pengaduan baru.</p>'
+            . '<p>ID tiket: <b>#' . e($ticketId) . '</b><br>'
+            . 'Penghuni: <b>' . e($u['nama_lengkap']) . '</b><br>'
+            . 'Nomor kamar: <b>' . e($u['nomor_kamar']) . '</b><br>'
+            . 'Fasilitas: <b>' . e($facility) . '</b><br>'
+            . 'Judul: <b>' . e($ticketTitle) . '</b></p>'
+            . '<p>Rincian keluhan:<br>' . nl2br(e($desc)) . '</p>'
+            . '<p><a href="' . e($ticketUrl) . '" style="color:#0F766E;font-weight:bold">Buka daftar tiket pengaduan</a></p>';
+        foreach (kosanAdminEmails($db, (int)$u['id_kosan']) as $adminEmail) {
+            sendKosKitaEmail($adminEmail, 'Pengelola KosKita', 'Tiket pengaduan baru #' . $ticketId, $adminBody);
+        }
         flash('success', 'Tiket pengaduan terkirim.');
     } catch (RuntimeException $ex) {
         foreach ($paths as$p) {

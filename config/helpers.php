@@ -6,6 +6,7 @@ function rupiah($n): string { return 'Rp ' . number_format((float)$n, 0, ',', '.
 function clean($s): string { return trim(strip_tags((string)$s)); }
 function url(string $p = ''): string { return BASE_URL . '/' . ltrim($p, '/'); }
 function absUrl(string $p = ''): string {
+    if (APP_URL !== '') return APP_URL . '/' . ltrim($p, '/');
     $s = (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off') ? 'https' : 'http';
     return $s . '://' . ($_SERVER['HTTP_HOST'] ?? 'localhost') . url($p);
 }
@@ -91,14 +92,39 @@ function isImage(string $path): bool { return (bool)preg_match('/\.(jpe?g|png|we
 // ---------- fasilitas ----------
 function allFacilities(): array { return db()->query('SELECT * FROM facilities ORDER BY nama_fasilitas')->fetchAll(); }
 
-// ---------- email (dicatat ke email_outbox + mail()) ----------
-function sendMail(int $idUser, string $to, string $subject, string $bodyHtml, ?array $button = null): void {
-    $html = '<div style="font-family:Arial,sans-serif;max-width:520px;margin:auto;padding:24px;border:1px solid #e5e0d5;border-radius:12px;color:#1f2937">'
-          . '<h2 style="color:#0f766e;margin:0 0 16px">KosKita</h2>' . $bodyHtml;
-    if ($button) $html .= '<p style="margin-top:24px"><a href="' . e($button[1]) . '" style="background:#0f766e;color:#fff;padding:12px 22px;border-radius:10px;text-decoration:none;font-weight:bold;display:inline-block">' . e($button[0]) . '</a></p>';
-    $html .= '</div>';
-    $ok = false;
-    try { $ok = @mail($to, $subject, $html, "MIME-Version: 1.0\r\nContent-Type: text/html; charset=UTF-8\r\nFrom: KosKita <" . MAIL_FROM . ">"); } catch (Throwable $t) {}
-    db()->prepare('INSERT INTO email_outbox(id_user,to_email,subject,body_html,sent) VALUES (?,?,?,?,?)')
-        ->execute([$idUser, $to, $subject, $html, $ok ? 'true' : 'false']);
+// ---------- email (SMTP + kotak email simulasi) ----------
+function kosanAdminEmails(PDO $db, int $idKosan): array {
+    require_once __DIR__ . '/mail_config.php';
+    $emails = [];
+    if ($idKosan > 0) {
+        $s = $db->prepare("SELECT DISTINCT u.email FROM users u JOIN admin_kosan_access a ON a.id_user=u.id_user WHERE a.id_kosan=? AND u.role='ADMIN'");
+        $s->execute([$idKosan]);
+        foreach ($s->fetchAll(PDO::FETCH_COLUMN) as $email) {
+            if (filter_var($email, FILTER_VALIDATE_EMAIL)) $emails[] = $email;
+        }
+    }
+    return $emails ? array_values(array_unique($emails)) : [OWNER_FALLBACK_EMAIL];
+}
+function sendMail(int $idUser, string $to, string $subject, string $bodyHtml, ?array $button = null, string $toName = ''): bool {
+    require_once __DIR__ . '/mailer.php';
+    $html = $bodyHtml;
+    if ($button) {
+        $html .= '<p style="margin-top:24px"><a href="' . e($button[1]) . '" style="background:#0F766E;color:#fff;padding:12px 22px;border-radius:10px;text-decoration:none;font-weight:bold;display:inline-block">' . e($button[0]) . '</a></p>';
+    }
+    $ok = sendKosKitaEmail($to, $toName, $subject, $html);
+    if (!$ok) {
+        error_log('[KosKita mail] Delivery failed for user_id=' . $idUser . ', subject=' . json_encode($subject) . '; see the mailer log above for the specific cause.');
+    }
+    try {
+        $stmt = db()->prepare('INSERT INTO email_outbox(id_user,to_email,subject,body_html,sent) VALUES (?,?,?,?,?)');
+        $stmt->bindValue(1, $idUser, PDO::PARAM_INT);
+        $stmt->bindValue(2, $to, PDO::PARAM_STR);
+        $stmt->bindValue(3, $subject, PDO::PARAM_STR);
+        $stmt->bindValue(4, $html, PDO::PARAM_STR);
+        $stmt->bindValue(5, $ok, PDO::PARAM_BOOL);
+        $stmt->execute();
+    } catch (PDOException $exception) {
+        error_log('[KosKita mail] Failed to record email_outbox for user_id=' . $idUser . ', subject=' . json_encode($subject) . ': ' . $exception->getMessage());
+    }
+    return $ok;
 }

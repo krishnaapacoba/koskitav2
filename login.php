@@ -6,15 +6,20 @@ $next = safeNext($_GET['next'] ?? $_POST['next'] ?? '');
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     csrf_check();
-    $st = db()->prepare('SELECT * FROM users WHERE lower(email)=lower(?)');
+    $db = db();
+    $st = $db->prepare('SELECT * FROM users WHERE lower(email)=lower(?)');
     $st->execute([trim($_POST['email'] ?? '')]);
     $row = $st->fetch();
     if (!$row || !password_verify($_POST['password'] ?? '', $row['password_hash'])) flash('error', 'Email atau kata sandi salah.');
-    elseif ($row['user_status'] === 'INACTIVE') flash('error', 'Akun tidak aktif. Hubungi pengelola.');
     else {
-        loginUser((int)$row['id_user']);
-        if ($row['role'] !== 'USER' || $row['user_status'] === 'TENANT') redirect(homeFor($row));
-        redirect($next ?: homeFor($row));
+        $row = restoreCheckedOutUser($row);
+        if ($row['user_status'] === 'INACTIVE') {
+            flash('error', 'Akun tidak aktif. Hubungi pengelola.');
+        } else {
+            loginUser((int)$row['id_user']);
+            if ($row['role'] !== 'USER' || $row['user_status'] === 'TENANT') redirect(homeFor($row));
+            redirect($next ?: homeFor($row));
+        }
     }
     redirect('login.php' . ($next ? '?next=' . urlencode($next) : ''));
 }

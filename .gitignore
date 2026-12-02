@@ -1,3 +1,9 @@
+<<<<<<< HEAD
+config\config.php
+.codebase-memory/
+.vscode/
+vendor/
+=======
 # Configuration & Environment
 config/config.php
 .env
@@ -37,3 +43,4 @@ desktop.ini
 .vscode/
 .idea/
 *.sublime-*
+>>>>>>> upstream/main

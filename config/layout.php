@@ -5,8 +5,12 @@ function page_head(string $title, string $bodyClass = ''): void { ?>
 <title><?= e($title) ?> · KosKita</title>
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<<<<<<< HEAD
+<link rel="stylesheet" href="<?= e(url('assets/css/style.css')) ?>?v=3"></head>
+=======
 <script>(function(){function setTheme(t){document.documentElement.setAttribute('data-theme',t);try{localStorage.setItem('koskita-theme',t);}catch(e){}}try{var t=localStorage.getItem('koskita-theme');if(t!=='dark'&&t!=='light'){t=(window.matchMedia&&window.matchMedia('(prefers-color-scheme: dark)').matches)?'dark':'light';}setTheme(t);}catch(e){}window.koskitaToggleTheme=function(){var cur=document.documentElement.getAttribute('data-theme');setTheme(cur==='dark'?'light':'dark');};})();</script>
 <link rel="stylesheet" href="<?= e(url('assets/css/style.css')) ?>?v=9"></head>
+>>>>>>> upstream/main
 <body class="<?= e($bodyClass) ?>">
 <button class="theme-toggle" type="button" data-theme-toggle onclick="window.koskitaToggleTheme&&window.koskitaToggleTheme()" aria-label="Ganti mode gelap atau terang" title="Ganti mode gelap atau terang">
 <span class="theme-toggle-ico" aria-hidden="true"><svg class="ico-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg><svg class="ico-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg></span>
@@ -30,7 +34,15 @@ function public_header(string $title): void {
   <?php elseif ($u['user_status'] === 'PAYMENT_PENDING'): ?><a href="<?= e(url('first_payment.php')) ?>">Pembayaran</a>
   <?php elseif ($u['id_room']): ?><a href="<?= e(url('onboarding.php')) ?>">Pesanan saya</a><?php endif; ?>
   <?php if (APP_DEBUG && $u['role'] === 'USER'): ?><a href="<?= e(url('mailbox.php')) ?>">Email</a><?php endif; ?>
-  <span class="chip"><?= e($u['nama_lengkap']) ?></span>
+  <span class="user-profile-chip">
+    <span class="user-chip-avatar" aria-hidden="true">
+      <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"></path>
+        <circle cx="12" cy="7" r="4"></circle>
+      </svg>
+    </span>
+    <span><?= e($u['nama_lengkap']) ?></span>
+  </span>
   <a class="btn btn-outline" href="<?= e(url('logout.php')) ?>">Keluar</a>
 <?php endif; ?>
 </nav></header>

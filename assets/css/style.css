@@ -59,6 +59,17 @@ input:focus,select:focus,textarea:focus{outline:none;border-color:var(--teal)}
 .topnav a[href*="logout"]{border-color:var(--red-bg);background:var(--red-bg);color:var(--red)}
 .topnav a[href*="logout"]:hover{background:var(--red-bg);filter:brightness(.95)}
 .chip{background:var(--soft);color:var(--teal-d);padding:.3rem .8rem;border-radius:999px;font-size:.85rem;font-weight:600}
+.topbar .topnav{display:flex;align-items:center;gap:.5rem}
+.topbar .topnav a:not(.btn):not(.badge){position:relative;padding:.48rem .9rem;border-radius:11px;font-weight:600;color:var(--ink);text-decoration:none;white-space:nowrap;transition:background .18s ease,color .18s ease,transform .18s ease}
+.topbar .topnav a:not(.btn):not(.badge)::after{content:"";position:absolute;left:50%;bottom:5px;width:0;height:2px;border-radius:999px;background:var(--teal);transform:translateX(-50%);transition:width .2s ease}
+.topbar .topnav a:not(.btn):not(.badge):hover{background:#EEF4ED;color:var(--teal-d);transform:translateY(-1px)}
+.topbar .topnav a:not(.btn):not(.badge):hover::after{width:45%}
+.user-profile-chip{display:inline-flex;align-items:center;gap:.5rem;padding:.3rem .85rem .3rem .38rem;margin-left:.45rem;background:#fff;border:1.5px solid #D3DFD0;border-radius:999px;color:var(--ink);font-size:.84rem;font-weight:700;box-shadow:0 1px 3px rgba(0,0,0,.04);cursor:default;user-select:none;transition:border-color .18s ease,box-shadow .18s ease,transform .18s ease}
+.user-profile-chip:hover{border-color:var(--teal);box-shadow:0 4px 12px rgba(125,150,120,.2);transform:translateY(-1px)}
+.user-chip-avatar{width:24px;height:24px;border-radius:50%;background:var(--teal);color:#fff;display:inline-flex;align-items:center;justify-content:center;flex-shrink:0}
+.topbar .topnav a.btn{border-radius:12px;transition:background .18s ease,color .18s ease,transform .18s ease,box-shadow .18s ease}
+.topbar .topnav a.btn[href*="logout"]:hover{background:#dc2626;color:#fff;transform:translateY(-1px);box-shadow:0 5px 14px rgba(220,38,38,.22)}
+.topbar .topnav a.btn:active{transform:translateY(0)}
 .container{max-width:1180px;margin:0 auto;padding:2.5rem 1.5rem 3rem}
 .container.narrow{max-width:760px}
 .hero h1{font-size:2.7rem}.hero p{font-size:1.05rem;color:var(--muted);margin:0 0 1.5rem}

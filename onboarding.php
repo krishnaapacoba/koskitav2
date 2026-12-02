@@ -85,7 +85,26 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $u['user_status'] === 'GUEST' && !e
     }
     $db->prepare("UPDATE users SET user_status='PENDING_VERIFICATION' WHERE id_user=?")->execute([$id]);
     $db->commit();
-    flash('success', 'Berkas terkirim. Hasil verifikasi akan dikirim ke email Anda.');
+    require_once __DIR__ . '/config/mailer.php';
+    $reviewUrl = absUrl('admin/verify_user.php');
+    $adminBody = '<p>Pengajuan verifikasi berkas identitas baru menunggu pemeriksaan.</p>'
+        . '<p>Calon penghuni: <b>' . e($u['nama_lengkap']) . '</b><br>'
+        . 'Nama kos: <b>' . e($u['nama_kos']) . '</b><br>'
+        . 'Nomor kamar: <b>' . e($u['nomor_kamar']) . '</b></p>'
+        . '<p><a href="' . e($reviewUrl) . '" style="color:#0F766E;font-weight:bold">Buka halaman verifikasi berkas</a></p>';
+    $recipients = kosanAdminEmails($db, (int)$u['id_kosan']);
+    $recipients[] = OWNER_FALLBACK_EMAIL;
+    $emailSent = true;
+    foreach (array_unique($recipients) as $adminEmail) {
+        if (!sendKosKitaEmail($adminEmail, 'Pengelola KosKita', 'Berkas calon penghuni menunggu verifikasi', $adminBody)) {
+            $emailSent = false;
+        }
+    }
+    if ($emailSent) {
+        flash('success', 'Berkas terkirim. Notifikasi telah dikirim kepada pengelola dan pemilik kos.');
+    } else {
+        flash('info', 'Berkas berhasil disimpan, tetapi email pemberitahuan belum terkirim. Periksa SMTP_PASS dan PHP error log.');
+    }
     redirect('onboarding.php');
 }
 
@@ -100,116 +119,6 @@ public_header('Berkas identitas');
 ?>
 
 <style>
-  /* Navbar Atas Interaktif */
-  header nav, .topbar nav, .nav-links {
-    display: flex;
-    align-items: center;
-    gap: .5rem;
-  }
-
-  /* Link Menu (Kamar, Fasilitas, Pesanan saya, Email) */
-  header nav a:not(.btn):not(.badge),
-  .topbar nav a:not(.btn):not(.badge),
-  .nav-links a:not(.btn):not(.badge) {
-    position: relative;
-    padding: .48rem .9rem;
-    border-radius: 11px;
-    font-weight: 600;
-    color: var(--ink);
-    text-decoration: none;
-    white-space: nowrap;
-    transition: background .18s ease, color .18s ease, transform .18s ease;
-  }
-
-  header nav a:not(.btn):not(.badge)::after,
-  .topbar nav a:not(.btn):not(.badge)::after,
-  .nav-links a:not(.btn):not(.badge)::after {
-    content: "";
-    position: absolute;
-    left: 50%;
-    bottom: 5px;
-    width: 0;
-    height: 2px;
-    border-radius: 999px;
-    background: var(--teal);
-    transform: translateX(-50%);
-    transition: width .2s ease;
-  }
-
-  header nav a:not(.btn):not(.badge):hover,
-  .topbar nav a:not(.btn):not(.badge):hover,
-  .nav-links a:not(.btn):not(.badge):hover {
-    background: #EEF4ED;
-    color: var(--teal-d);
-    transform: translateY(-1px);
-  }
-
-  header nav a:not(.btn):not(.badge):hover::after,
-  .topbar nav a:not(.btn):not(.badge):hover::after,
-  .nav-links a:not(.btn):not(.badge):hover::after {
-    width: 45%;
-  }
-
-  /* Chip Profil Akun di Navbar Atas */
-  .user-profile-chip {
-    display: inline-flex !important;
-    align-items: center !important;
-    gap: .5rem !important;
-    padding: .3rem .85rem .3rem .38rem !important;
-    margin-left: .45rem !important;
-    background: #FFFFFF !important;
-    border: 1.5px solid #D3DFD0 !important;
-    border-radius: 999px !important;
-    color: var(--ink) !important;
-    font-size: .84rem !important;
-    font-weight: 700 !important;
-    box-shadow: 0 1px 3px rgba(0, 0, 0, .04) !important;
-    cursor: default !important;
-    user-select: none;
-    transition: border-color .18s ease, box-shadow .18s ease, transform .18s ease !important;
-  }
-  .user-profile-chip:hover {
-    border-color: var(--teal) !important;
-    box-shadow: 0 4px 12px rgba(125, 150, 120, .2) !important;
-    transform: translateY(-1px);
-  }
-  .user-chip-avatar {
-    width: 24px;
-    height: 24px;
-    border-radius: 50%;
-    background: var(--teal);
-    color: #fff;
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    flex-shrink: 0;
-  }
-
-  /* Tombol Keluar */
-  header nav a.btn,
-  header nav button.btn,
-  .topbar nav a.btn,
-  .topbar nav button.btn,
-  .nav-links a.btn {
-    border-radius: 12px;
-    transition: background .18s ease, color .18s ease, transform .18s ease, box-shadow .18s ease;
-  }
-  header nav a.btn:hover,
-  header nav button.btn:hover,
-  .topbar nav a.btn:hover,
-  .topbar nav button.btn:hover,
-  .nav-links a.btn:hover {
-    background: #dc2626 !important;
-    color: #fff !important;
-    transform: translateY(-1px);
-    box-shadow: 0 5px 14px rgba(220, 38, 38, .22);
-  }
-  header nav a.btn:active,
-  header nav button.btn:active,
-  .topbar nav a.btn:active {
-    transform: translateY(0);
-  }
-
   /* Stepper Progres Pemesanan */
   .ob-steps {
     display: grid;
@@ -460,30 +369,6 @@ function onDocSelected(input, key) {
   }
 }
 
-// Ubah pil nama user di navbar atas menjadi chip profil ber-ikon
-document.addEventListener('DOMContentLoaded', () => {
-  const userName = <?= json_encode($u['nama_lengkap'] ?? '') ?>;
-  if (!userName) return;
-
-  const topContainer = document.querySelector('header, .topbar, .navbar, nav') || document.body;
-  const candidates = topContainer.querySelectorAll('span, div, a, b, strong');
-
-  for (const el of candidates) {
-    if (el.children.length === 0 && el.textContent.trim() === userName) {
-      el.classList.add('user-profile-chip');
-      el.innerHTML = `
-        <span class="user-chip-avatar" aria-hidden="true">
-          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round">
-            <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"></path>
-            <circle cx="12" cy="7" r="4"></circle>
-          </svg>
-        </span>
-        <span>${el.textContent.trim()}</span>
-      `;
-      break;
-    }
-  }
-});
 </script>
 
 <?php public_footer(); ?>
