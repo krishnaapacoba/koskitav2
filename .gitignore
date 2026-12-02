@@ -1,4 +1,46 @@
+<<<<<<< HEAD
 config\config.php
 .codebase-memory/
 .vscode/
 vendor/
+=======
+# Configuration & Environment
+config/config.php
+.env
+.env.*
+
+# Database dumps
+*.sql
+*.sql.gz
+*.sqlite
+*.db
+
+# Logs & temporary files
+*.log
+*.tmp
+*.bak
+*.swp
+*~
+logs/
+tmp/
+temp/
+
+# Uploaded user files (documents, payments, tickets, QRIS, room photos)
+# Keep the folder structure and protective .htaccess / .gitkeep files.
+uploads/**
+!uploads/**/
+!uploads/**/.htaccess
+!uploads/**/.gitkeep
+
+# Dependencies
+vendor/
+node_modules/
+
+# OS & IDE files
+.DS_Store
+Thumbs.db
+desktop.ini
+.vscode/
+.idea/
+*.sublime-*
+>>>>>>> upstream/main
