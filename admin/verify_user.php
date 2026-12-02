@@ -6,7 +6,8 @@ $u = checkRole(['ADMIN']); $db = db(); $arr = pgArr(adminKosanIds());
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     csrf_check();
     $id = (int)($_POST['id_user'] ?? 0); $act = $_POST['action'] ?? '';
-    $s = $db->prepare("SELECT u.*, r.nomor_kamar, r.harga_per_bulan, k.nama_kos, k.qris_path
+    $s = $db->prepare("SELECT u.id_user, u.nama_lengkap, u.email, u.id_room, u.user_status,
+            r.nomor_kamar, r.harga_per_bulan, k.nama_kos, k.qris_path
         FROM users u JOIN rooms r ON r.id_room=u.id_room JOIN kosan k ON k.id_kosan=r.id_kosan
         WHERE u.id_user=? AND u.user_status='PENDING_VERIFICATION' AND r.id_kosan=ANY(CAST(? AS int[]))");
     $s->execute([$id, $arr]); $cand = $s->fetch();
@@ -15,20 +16,42 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     if ($act === 'approve') {
         $db->beginTransaction();
         $db->prepare("UPDATE user_documents SET status='APPROVED',catatan=NULL WHERE id_user=? AND status='PENDING'")->execute([$id]);
-        $db->prepare("UPDATE users SET user_status='PAYMENT_PENDING' WHERE id_user=?")->execute([$id]);
+        $paidFirst = $db->prepare("SELECT 1 FROM payments p JOIN rooms r ON r.id_room=?
+            WHERE p.id_user=? AND p.payment_type='FIRST_MONTH' AND p.payment_status='PAID'
+              AND p.id_kosan=r.id_kosan AND p.nomor_kamar=r.nomor_kamar LIMIT 1");
+        $paidFirst->execute([$cand['id_room'], $id]);
+        $alreadyPaid = $paidFirst->fetchColumn() !== false;
+        $nextStatus = $alreadyPaid ? 'TENANT' : 'PAYMENT_PENDING';
+        $db->prepare("UPDATE users SET user_status=? WHERE id_user=?")->execute([$nextStatus, $id]);
+        if ($alreadyPaid) {
+            $db->prepare("UPDATE rooms SET status_kamar='OCCUPIED' WHERE id_room=?")->execute([$cand['id_room']]);
+        }
         $db->commit();
+        if ($alreadyPaid) {
+            $emailSent = sendMail($id, $cand['email'], 'Berkas disetujui — akun penghuni aktif',
+                '<p>Halo ' . e($cand['nama_lengkap']) . ',</p>'
+                . '<p>Berkas identitas Anda telah <b>disetujui</b> dan pembayaran bulan pertama Anda sudah tercatat lunas. Akun penghuni Anda kini aktif.</p>'
+                . '<p>Kamar: <b>' . e($cand['nama_kos']) . ' · ' . e($cand['nomor_kamar']) . '</b></p>',
+                ['Masuk ke dashboard', absUrl('login.php')], $cand['nama_lengkap']);
+            flash($emailSent ? 'success' : 'error', $emailSent
+                ? 'Berkas disetujui, akun penghuni aktif, dan email notifikasi dikirim.'
+                : 'Berkas disetujui dan akun aktif, tetapi email gagal dikirim. Periksa SMTP_PASS dan PHP error log.');
+            redirect($back);
+        }
         $qris = !empty($cand['qris_path'])
             ? '<p style="margin:20px 0 8px"><b>QRIS pembayaran</b></p>'
               . '<p style="margin:0 0 10px"><img src="' . e(absUrl($cand['qris_path'])) . '" alt="QRIS ' . e($cand['nama_kos']) . '" style="width:240px;max-width:100%;border:1px solid #e5e0d5;border-radius:12px;padding:8px;background:#fff"></p>'
               . '<p>Scan QRIS di atas dan bayar sebesar <b>' . rupiah($cand['harga_per_bulan']) . '</b>, lalu unggah bukti pembayaran pada halaman pembayaran.</p>'
             : '<p>QRIS pembayaran belum tersedia. Silakan hubungi pengelola atau pilih pembayaran tunai.</p>';
-        sendMail($id, $cand['email'], 'Berkas disetujui — lakukan pembayaran pertama',
+        $emailSent = sendMail($id, $cand['email'], 'Berkas disetujui — lakukan pembayaran pertama',
             '<p>Halo ' . e($cand['nama_lengkap']) . ',</p>'
             . '<p>Berkas identitas Anda telah <b>disetujui</b>. Silakan lakukan pembayaran bulan pertama untuk mengaktifkan akun penghuni Anda.</p>'
             . '<p>Kamar: <b>' . e($cand['nama_kos']) . ' · ' . e($cand['nomor_kamar']) . '</b><br>Tagihan bulan pertama: <b>' . rupiah($cand['harga_per_bulan']) . '</b></p>'
             . $qris,
-            ['Bayar sekarang', absUrl('first_payment.php')]);
-        flash('success', 'Berkas disetujui. Email pembayaran dikirim ke calon penghuni.');
+            ['Bayar sekarang', absUrl('first_payment.php')], $cand['nama_lengkap']);
+        flash($emailSent ? 'success' : 'error', $emailSent
+            ? 'Berkas disetujui dan email instruksi pembayaran dikirim.'
+            : 'Berkas disetujui, tetapi email instruksi pembayaran gagal dikirim. Periksa SMTP_PASS dan PHP error log.');
     } elseif ($act === 'reject') {
         $note = clean($_POST['catatan'] ?? '');
         if ($note === '') { flash('error', 'Isi alasan penolakan.'); redirect('admin/verify_user.php#u' . $id); }
@@ -44,14 +67,16 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $db->prepare("UPDATE users SET user_status='GUEST', id_room=NULL WHERE id_user=?")->execute([$id]);
         $db->commit();
 
-        sendMail($id, $cand['email'], 'Pemesanan & berkas Anda ditolak',
+        $emailSent = sendMail($id, $cand['email'], 'Pemesanan & berkas Anda ditolak',
             '<p>Halo ' . e($cand['nama_lengkap']) . ',</p>'
             . '<p>Mohon maaf, berkas identitas Anda untuk <b>' . e($cand['nama_kos']) . ' · Kamar ' . e($cand['nomor_kamar']) . '</b> <b>ditolak</b> sehingga kamar dilepas kembali.</p>'
             . '<p><b>Alasan ketidaksesuaian:</b> ' . e($note) . '</p>'
-            . '<p>Silakan pilih kembali kamar yang tersedia dan pastikan berkas identitas Anda sesuai.</p>',
-            ['Pilih kamar kembali', absUrl('index.php#kamar')]);
+            . '<p>Silakan pilih kamar yang tersedia kembali. Setelah itu, unggah ulang berkas identitas yang sudah diperbaiki melalui halaman onboarding.</p>',
+            ['Pilih kamar dan unggah ulang berkas', absUrl('index.php#kamar')], $cand['nama_lengkap']);
 
-        flash('success', 'Berkas ditolak. Kamar telah dikembalikan ke status tersedia (AVAILABLE).');
+        flash($emailSent ? 'success' : 'error', $emailSent
+            ? 'Berkas ditolak, kamar dilepas, dan email notifikasi dikirim.'
+            : 'Berkas ditolak dan kamar dilepas, tetapi email notifikasi gagal dikirim. Periksa SMTP_PASS dan PHP error log.');
     }
     redirect($back);
 }

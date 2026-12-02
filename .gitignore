@@ -1,1 +1,4 @@
 config\config.php
+.codebase-memory/
+.vscode/
+vendor/

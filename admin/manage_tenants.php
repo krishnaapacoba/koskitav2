@@ -12,12 +12,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $new = substr(bin2hex(random_bytes(4)), 0, 8);
         $db->prepare('UPDATE users SET password_hash=? WHERE id_user=?')->execute([password_hash($new, PASSWORD_BCRYPT), $id]);
         flash('success', 'Password ' . $t['nama_lengkap'] . ' direset menjadi: ' . $new . ' — catat dan berikan kepada penghuni.');
-    } elseif ($act === 'checkout') {                // soft deactivation: riwayat pembayaran & tiket tetap tersimpan
+    } elseif ($act === 'checkout') {                // lepas kamar dan kembalikan akun ke calon penghuni
         $db->beginTransaction();
-        $db->prepare("UPDATE users SET user_status='INACTIVE',id_room=NULL WHERE id_user=?")->execute([$id]);
+        $db->prepare("UPDATE users SET user_status='GUEST',id_room=NULL WHERE id_user=?")->execute([$id]);
         $db->prepare("UPDATE rooms SET status_kamar='AVAILABLE' WHERE id_room=?")->execute([$t['rid']]);
         $db->commit();
-        flash('success', $t['nama_lengkap'] . ' telah checkout. Kamar kembali tersedia.');
+        flash('success', $t['nama_lengkap'] . ' telah checkout. Akun dapat memesan kamar kembali dan riwayat tetap tersimpan.');
     }
     redirect('admin/manage_tenants.php');
 }
@@ -32,6 +32,6 @@ app_start('ADMIN', 'tenants', 'Data Penghuni', 'Penghuni aktif pada kosan yang A
 <?php foreach ($rows as $r): ?><tr><td><b><?= e($r['nama_lengkap']) ?></b></td><td><?= e($r['email']) ?></td><td><?= e($r['nama_kos']) ?> · <?= e($r['nomor_kamar']) ?></td><td><?= $r['last_paid'] ? e(bulanTahun($r['last_paid'])) : '-' ?></td>
   <td class="actions">
    <form method="post" class="inline" data-confirm="Reset password <?= e($r['nama_lengkap']) ?>?"><?= csrf_field() ?><input type="hidden" name="action" value="reset"><input type="hidden" name="id_user" value="<?= $r['id_user'] ?>"><button class="btn btn-outline btn-sm">Reset password</button></form>
-   <form method="post" class="inline" data-confirm="Checkout <?= e($r['nama_lengkap']) ?>? Akun akan dinonaktifkan dan kamar dikosongkan."><?= csrf_field() ?><input type="hidden" name="action" value="checkout"><input type="hidden" name="id_user" value="<?= $r['id_user'] ?>"><button class="btn btn-red btn-sm">Checkout</button></form></td></tr>
+   <form method="post" class="inline" data-confirm="Checkout <?= e($r['nama_lengkap']) ?>? Kamar dikosongkan dan akun kembali menjadi calon penghuni agar dapat memesan kamar lagi."><?= csrf_field() ?><input type="hidden" name="action" value="checkout"><input type="hidden" name="id_user" value="<?= $r['id_user'] ?>"><button class="btn btn-red btn-sm">Checkout</button></form></td></tr>
 <?php endforeach; if (!$rows): ?><tr><td colspan="5" class="muted">Belum ada penghuni aktif.</td></tr><?php endif; ?></tbody></table></div></div>
 <?php app_end();

@@ -19,29 +19,56 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         redirect($back);
     }
     $id = (int)($_POST['id_payment'] ?? 0);
-    $s = $db->prepare("SELECT p.*,u.email,u.nama_lengkap,u.id_room FROM payments p JOIN users u USING(id_user) WHERE p.id_payment=? AND p.payment_status='PENDING' AND p.id_kosan=ANY(CAST(? AS int[]))");
+    $s = $db->prepare("SELECT p.*,u.email,u.nama_lengkap,u.id_room,u.user_status,k.nama_kos FROM payments p JOIN users u USING(id_user) LEFT JOIN kosan k ON k.id_kosan=p.id_kosan WHERE p.id_payment=? AND p.payment_status='PENDING' AND p.id_kosan=ANY(CAST(? AS int[]))");
     $s->execute([$id, $arr]); $p = $s->fetch();
     if (!$p) { flash('error', 'Pembayaran tidak ditemukan atau sudah diproses.'); redirect($back); }
     if ($act === 'approve') {
+        if ($p['payment_type'] === 'FIRST_MONTH' && $p['user_status'] !== 'PAYMENT_PENDING') {
+            flash('error', 'Berkas penghuni harus disetujui sebelum pembayaran pertama dapat diverifikasi.');
+            redirect($back);
+        }
         $db->beginTransaction();
-        $db->prepare("UPDATE payments SET payment_status='PAID',paid_at=NOW(),catatan=NULL WHERE id_payment=?")->execute([$id]);
+        $paidStmt = $db->prepare("UPDATE payments SET payment_status='PAID',paid_at=NOW(),catatan=NULL WHERE id_payment=? RETURNING paid_at");
+        $paidStmt->execute([$id]);
+        $p['paid_at'] = $paidStmt->fetchColumn();
         if ($p['payment_type'] === 'FIRST_MONTH') {
             $db->prepare("UPDATE users SET user_status='TENANT' WHERE id_user=?")->execute([$p['id_user']]);
             $db->prepare("UPDATE rooms SET status_kamar='OCCUPIED' WHERE id_room=?")->execute([$p['id_room']]);
         }
         $db->commit();
-        if ($p['payment_type'] === 'FIRST_MONTH')
-            sendMail((int)$p['id_user'], $p['email'], 'Pembayaran diverifikasi — selamat datang di KosKita',
-                '<p>Halo ' . e($p['nama_lengkap']) . ',</p><p>Pembayaran pertama Anda sebesar <b>' . rupiah($p['amount']) . '</b> telah <b>diverifikasi</b>. Anda kini resmi menjadi penghuni dan dapat masuk dengan email & kata sandi yang sama.</p>', ['Masuk ke dashboard', absUrl('login.php')]);
-        else sendMail((int)$p['id_user'], $p['email'], 'Pembayaran sewa diverifikasi', '<p>Pembayaran sewa ' . e(bulanTahun($p['due_date'])) . ' sebesar <b>' . rupiah($p['amount']) . '</b> telah diverifikasi. Terima kasih.</p>');
-        flash('success', 'Pembayaran disetujui.');
+        $paidAt = date('d-m-Y H:i', strtotime($p['paid_at']));
+        $paymentMethod = $p['payment_method'] === 'CASH' ? 'Tunai' : 'QRIS';
+        $receipt = '<p>Halo ' . e($p['nama_lengkap']) . ', pembayaran Anda telah disetujui. Berikut nota pembayaran digital:</p>'
+            . '<table role="presentation" style="width:100%;border-collapse:collapse">'
+            . '<tr><td style="padding:8px 0;color:#718078">ID Pembayaran</td><td style="padding:8px 0"><b>#' . e($p['id_payment']) . '</b></td></tr>'
+            . '<tr><td style="padding:8px 0;color:#718078">Nama penghuni</td><td style="padding:8px 0">' . e($p['nama_lengkap']) . '</td></tr>'
+            . '<tr><td style="padding:8px 0;color:#718078">Kos / kamar</td><td style="padding:8px 0">' . e($p['nama_kos'] ?? '-') . ' · ' . e($p['nomor_kamar'] ?? '-') . '</td></tr>'
+            . '<tr><td style="padding:8px 0;color:#718078">Metode bayar</td><td style="padding:8px 0">' . e($paymentMethod) . '</td></tr>'
+            . '<tr><td style="padding:8px 0;color:#718078">Nominal</td><td style="padding:8px 0"><b>' . rupiah($p['amount']) . '</b></td></tr>'
+            . '<tr><td style="padding:8px 0;color:#718078">Tanggal lunas</td><td style="padding:8px 0">' . e($paidAt) . '</td></tr>'
+            . '<tr><td style="padding:8px 0;color:#718078">Status</td><td style="padding:8px 0"><b style="color:#0F766E">LUNAS</b></td></tr>'
+            . '</table>';
+        $button = null;
+        if ($p['payment_type'] === 'FIRST_MONTH') {
+            $receipt .= '<p>Pembayaran pertama Anda telah diverifikasi. Anda resmi menjadi penghuni dan dapat masuk dengan email dan kata sandi yang sama.</p>';
+            $button = ['Masuk ke dashboard', absUrl('login.php')];
+        } else {
+            $receipt .= '<p>Terima kasih telah melakukan pembayaran sewa bulan ' . e(bulanTahun($p['due_date'])) . '.</p>';
+        }
+        $emailSent = sendMail((int)$p['id_user'], $p['email'], 'Nota Pembayaran Digital #' . $p['id_payment'] . ' — LUNAS',
+            $receipt, $button, $p['nama_lengkap']);
+        flash($emailSent ? 'success' : 'error', $emailSent
+            ? 'Pembayaran disetujui dan email nota dikirim.'
+            : 'Pembayaran disetujui, tetapi email nota gagal dikirim. Periksa SMTP_PASS dan PHP error log.');
     } elseif ($act === 'reject') {
         $note = clean($_POST['catatan'] ?? '');
         if ($note === '') { flash('error', 'Isi alasan penolakan.'); redirect('admin/verify_payment.php#p' . $id); }
         $db->prepare("UPDATE payments SET payment_status='REJECTED',catatan=? WHERE id_payment=?")->execute([$note, $id]);
-        sendMail((int)$p['id_user'], $p['email'], 'Pembayaran ditolak', '<p>Pembayaran Anda sebesar <b>' . rupiah($p['amount']) . '</b> ditolak. Alasan: ' . e($note) . '</p><p>Silakan kirim ulang pembayaran.</p>',
-            ['Kirim ulang', absUrl($p['payment_type'] === 'FIRST_MONTH' ? 'first_payment.php' : 'tenant/pay.php')]);
-        flash('success', 'Pembayaran ditolak. Penghuni diberi tahu.');
+        $emailSent = sendMail((int)$p['id_user'], $p['email'], 'Pembayaran ditolak', '<p>Pembayaran Anda sebesar <b>' . rupiah($p['amount']) . '</b> ditolak. Alasan: ' . e($note) . '</p><p>Silakan kirim ulang pembayaran.</p>',
+            ['Kirim ulang', absUrl($p['payment_type'] === 'FIRST_MONTH' ? 'first_payment.php' : 'tenant/pay.php')], $p['nama_lengkap']);
+        flash($emailSent ? 'success' : 'error', $emailSent
+            ? 'Pembayaran ditolak dan email notifikasi dikirim.'
+            : 'Pembayaran ditolak, tetapi email notifikasi gagal dikirim. Periksa PHP error log.');
     }
     redirect($back);
 }

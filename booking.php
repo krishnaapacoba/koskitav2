@@ -20,6 +20,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $db->beginTransaction();
         $l = $db->prepare('SELECT status_kamar FROM rooms WHERE id_room=? FOR UPDATE'); $l->execute([$idRoom]);
         if ($l->fetchColumn() !== 'AVAILABLE') throw new RuntimeException('Maaf, kamar ini sudah tidak tersedia.');
+        $db->prepare("UPDATE users SET id_room=NULL WHERE id_room=? AND user_status='GUEST'")->execute([$idRoom]);
+        $assignedUser = $db->prepare('SELECT user_status FROM users WHERE id_room=? LIMIT 1');
+        $assignedUser->execute([$idRoom]);
+        if ($assignedUser->fetchColumn() !== false) {
+            throw new RuntimeException('Kamar masih terhubung dengan akun lain. Hubungi pengelola untuk memperbaikinya.');
+        }
         $db->prepare("UPDATE rooms SET status_kamar='ON_HOLD' WHERE id_room=?")->execute([$idRoom]);
         $db->prepare("UPDATE users SET id_room=?, user_status='GUEST' WHERE id_user=?")->execute([$idRoom, $u['id_user']]);
         $db->commit();

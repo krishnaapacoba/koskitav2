@@ -7,7 +7,7 @@ define('DB_USER', getenv('DB_USER') ?: 'postgres');
 define('DB_PASS', getenv('DB_PASS') ?: '0708');
 
 define('APP_DEBUG', true);                 // true: menu "Email" (kotak email simulasi) tampil
-define('MAIL_FROM', 'no-reply@koskita.local');
+define('APP_URL', rtrim((string)(getenv('APP_URL') ?: ''), '/'));
 define('MAX_UPLOAD', 5 * 1024 * 1024);     // 5 MB per file
 
 date_default_timezone_set('Asia/Jakarta');

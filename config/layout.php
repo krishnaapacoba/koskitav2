@@ -5,8 +5,7 @@ function page_head(string $title, string $bodyClass = ''): void { ?>
 <title><?= e($title) ?> · KosKita</title>
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="<?= e(url('assets/css/style.css')) ?>"></head>
-<link rel="stylesheet" href="<?= e(url('assets/css/style.css')) ?>?v=2"></head>
+<link rel="stylesheet" href="<?= e(url('assets/css/style.css')) ?>?v=3"></head>
 <body class="<?= e($bodyClass) ?>">
 <?php }
 function page_foot(): void { echo '<script src="' . e(url('assets/js/app.js')) . '"></script></body></html>'; }
@@ -26,7 +25,15 @@ function public_header(string $title): void {
   <?php elseif ($u['user_status'] === 'PAYMENT_PENDING'): ?><a href="<?= e(url('first_payment.php')) ?>">Pembayaran</a>
   <?php elseif ($u['id_room']): ?><a href="<?= e(url('onboarding.php')) ?>">Pesanan saya</a><?php endif; ?>
   <?php if (APP_DEBUG && $u['role'] === 'USER'): ?><a href="<?= e(url('mailbox.php')) ?>">Email</a><?php endif; ?>
-  <span class="chip"><?= e($u['nama_lengkap']) ?></span>
+  <span class="user-profile-chip">
+    <span class="user-chip-avatar" aria-hidden="true">
+      <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"></path>
+        <circle cx="12" cy="7" r="4"></circle>
+      </svg>
+    </span>
+    <span><?= e($u['nama_lengkap']) ?></span>
+  </span>
   <a class="btn btn-outline" href="<?= e(url('logout.php')) ?>">Keluar</a>
 <?php endif; ?>
 </nav></header>
