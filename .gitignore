@@ -1,16 +1,12 @@
-<<<<<<< HEAD
-config\config.php
-.codebase-memory/
-.vscode/
-vendor/
-=======
 # Configuration & Environment
 config/config.php
+.codebase-memory/
 .env
 .env.*
 
 # Database dumps
 *.sql
+!koskitav2.sql
 *.sql.gz
 *.sqlite
 *.db
@@ -43,4 +39,3 @@ desktop.ini
 .vscode/
 .idea/
 *.sublime-*
->>>>>>> upstream/main

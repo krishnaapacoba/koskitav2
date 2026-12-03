@@ -141,6 +141,11 @@ app_start('ADMIN', 'verify', 'Verifikasi Berkas', 'Periksa KTP/KK calon penghuni
   }
 </style>
 
+<div class="vd-tabs">
+  <a href="<?= e(url('admin/verify_user.php')) ?>" class="active">Menunggu Verifikasi</a>
+  <a href="<?= e(url('admin/verified_documents.php')) ?>">Berkas Terverifikasi</a>
+</div>
+
 <?php if (!$cands): ?>
   <div class="card" style="text-align:center; padding: 2.5rem 1rem; border-radius:18px;">
     <div style="font-weight:700; font-size:1.05rem; margin-bottom:.25rem">Tidak ada berkas yang menunggu verifikasi</div>

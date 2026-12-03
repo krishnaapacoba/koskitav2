@@ -297,3 +297,10 @@ input:focus,select:focus,textarea:focus{outline:none;border-color:var(--teal)}
 :root[data-theme=dark] .tk-tabs button:hover,
 :root[data-theme=dark] .sk-filter button:hover{color:var(--ink)}
 
+
+/* Verification sub-menu tabs */
+.vd-tabs{display:flex;gap:.5rem;flex-wrap:wrap;margin-bottom:1.25rem}
+.vd-tabs a{padding:.55rem 1.05rem;border-radius:11px;border:1.5px solid var(--line);background:var(--card);color:var(--ink);font-weight:600;font-size:.88rem;text-decoration:none;transition:all .15s ease}
+.vd-tabs a:hover{border-color:var(--teal);color:var(--teal-d)}
+.vd-tabs a.active{background:var(--teal);border-color:var(--teal);color:#fff}
+:root[data-theme=dark] .vd-tabs a.active{color:#08211f}

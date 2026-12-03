@@ -19,4 +19,8 @@ $full = $ok ? realpath(__DIR__ . '/' . $path) : false;
 if (!$full || strpos($full, realpath(__DIR__ . '/uploads')) !== 0) { http_response_code(404); exit('File tidak ditemukan.'); }
 header('Content-Type: ' . (new finfo(FILEINFO_MIME_TYPE))->file($full));
 header('Cache-Control: private, max-age=300'); header('X-Content-Type-Options: nosniff');
+if (($_GET['download'] ?? '') === '1') {
+    $name = preg_replace('/[^A-Za-z0-9._-]/', '_', basename($path));
+    header('Content-Disposition: attachment; filename="' . $name . '"');
+}
 readfile($full);

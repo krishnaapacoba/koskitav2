@@ -23,6 +23,16 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $db->commit(); flash('success', 'Akun admin dibuat.');
         }
     } elseif ($act === 'set') { assignKosan($db, (int)($_POST['id_user'] ?? 0), $k); flash('success', 'Penugasan diperbarui.'); }
+    elseif ($act === 'reset') {
+        $id = (int)($_POST['id_user'] ?? 0); $new = (string)($_POST['new_password'] ?? '');
+        $c = $db->prepare("SELECT nama_lengkap FROM users WHERE id_user=? AND role='ADMIN'"); $c->execute([$id]); $adm = $c->fetch();
+        if (!$adm) flash('error', 'Akun admin tidak ditemukan.');
+        elseif (strlen($new) < 6) flash('error', 'Password minimal 6 karakter.');
+        else {
+            $db->prepare("UPDATE users SET password_hash=? WHERE id_user=? AND role='ADMIN'")->execute([password_hash($new, PASSWORD_BCRYPT), $id]);
+            flash('success', 'Password ' . $adm['nama_lengkap'] . ' berhasil diperbarui.');
+        }
+    }
     elseif ($act === 'delete') { $db->prepare("DELETE FROM users WHERE id_user=? AND role='ADMIN'")->execute([(int)($_POST['id_user'] ?? 0)]); flash('success', 'Akun admin dihapus.'); }
     redirect('superadmin/manage_admin.php');
 }
@@ -38,6 +48,46 @@ app_start('SUPERADMIN', 'admin', 'Kelola Pengelola Site (Admin)', 'Buat akun Adm
 <div class="card"><h3>Daftar admin dan site yang dikelola</h3><div class="table-wrap"><table class="table tint"><thead><tr><th>ID</th><th>Nama admin</th><th>Email</th><th>Site tanggung jawab</th><th>Aksi</th></tr></thead><tbody>
 <?php foreach ($admins as $a): ?><tr><td><b>#<?= $a['id_user'] ?></b></td><td><?= e($a['nama_lengkap']) ?></td><td><?= e($a['email']) ?></td>
   <td><form method="post" class="actions" style="flex-wrap:nowrap"><?= csrf_field() ?><input type="hidden" name="action" value="set"><input type="hidden" name="id_user" value="<?= $a['id_user'] ?>"><select name="id_kosan" style="margin:0"><?= $opts($a['kos']) ?></select><button class="btn btn-sm">Set</button></form></td>
-  <td><form method="post" class="inline" data-confirm="Hapus akun admin <?= e($a['nama_lengkap']) ?>?"><?= csrf_field() ?><input type="hidden" name="action" value="delete"><input type="hidden" name="id_user" value="<?= $a['id_user'] ?>"><button class="btn btn-red btn-sm">Hapus</button></form></td></tr>
+  <td><div class="actions"><button type="button" class="btn btn-outline btn-sm" data-pw-reset data-id="<?= $a['id_user'] ?>" data-name="<?= e($a['nama_lengkap']) ?>">Reset password</button><form method="post" class="inline" data-confirm="Hapus akun admin <?= e($a['nama_lengkap']) ?>?"><?= csrf_field() ?><input type="hidden" name="action" value="delete"><input type="hidden" name="id_user" value="<?= $a['id_user'] ?>"><button class="btn btn-red btn-sm">Hapus</button></form></div></td></tr>
 <?php endforeach; if (!$admins): ?><tr><td colspan="5" class="muted">Belum ada admin.</td></tr><?php endif; ?></tbody></table></div></div>
+
+<div class="modal" id="pwModal" style="display:none">
+  <div class="modal-box" style="text-align:left">
+    <h3 style="margin:0 0 .35rem;text-align:center">Reset password admin</h3>
+    <p class="muted" style="margin:0 0 1rem;text-align:center;font-size:.92rem">Masukkan password baru untuk <b id="pwName"></b>.</p>
+    <form method="post">
+      <?= csrf_field() ?>
+      <input type="hidden" name="action" value="reset">
+      <input type="hidden" name="id_user" id="pwId" value="">
+      <label class="field">Password baru
+        <input type="password" name="new_password" id="pwInput" placeholder="Minimal 6 karakter" minlength="6" required autocomplete="new-password">
+      </label>
+      <div class="actions" style="justify-content:center;margin-top:1rem">
+        <button class="btn" type="submit">Update password</button>
+        <button class="btn btn-outline" type="button" data-pw-close>Batal</button>
+      </div>
+    </form>
+  </div>
+</div>
+<script>
+(function () {
+  var modal = document.getElementById('pwModal');
+  var idInput = document.getElementById('pwId');
+  var nameEl = document.getElementById('pwName');
+  var pwInput = document.getElementById('pwInput');
+  function close() { modal.style.display = 'none'; pwInput.value = ''; }
+  document.querySelectorAll('[data-pw-reset]').forEach(function (b) {
+    b.addEventListener('click', function () {
+      idInput.value = b.getAttribute('data-id');
+      nameEl.textContent = b.getAttribute('data-name');
+      pwInput.value = '';
+      modal.style.display = 'flex';
+      pwInput.focus();
+    });
+  });
+  modal.querySelector('[data-pw-close]').addEventListener('click', close);
+  modal.addEventListener('click', function (e) { if (e.target === modal) close(); });
+  document.addEventListener('keydown', function (e) { if (e.key === 'Escape') close(); });
+})();
+</script>
 <?php app_end();
