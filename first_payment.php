@@ -10,7 +10,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') handlePaymentPost($u, 'FIRST_MONTH', 
 $pending = pendingPayment($db, (int)$u['id_user']);
 $last = $db->prepare("SELECT * FROM payments WHERE id_user=? AND payment_status='REJECTED' ORDER BY id_payment DESC LIMIT 1"); $last->execute([$u['id_user']]); $rej = $last->fetch();
 $hist = paymentHistory($db, (int)$u['id_user']);
-public_header('Pembayaran pertama'); renderCashModal(); ?>
+public_header('Pembayaran pertama', true); renderCashModal(); ?>
 <div class="container narrow" style="padding:0">
 <h1>Pembayaran pertama</h1><p class="sub">Berkas Anda sudah disetujui. Selesaikan pembayaran bulan pertama untuk mengaktifkan akun penghuni.</p>
 <div class="grid g2">

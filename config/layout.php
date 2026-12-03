@@ -16,7 +16,7 @@ function page_head(string $title, string $bodyClass = ''): void { ?>
 function page_foot(): void { echo '<script src="' . e(url('assets/js/app.js')) . '?v=' . (int)@filemtime(__DIR__ . '/../assets/js/app.js') . '"></script></body></html>'; }
 
 // ---------- Header publik (landing, booking, onboarding, pembayaran pertama) ----------
-function public_header(string $title): void {
+function public_header(string $title, bool $compact = false): void {
     $u = currentUser(); page_head($title, 'public'); ?>
 <header class="topbar"><a class="brand" href="<?= e(url('index.php')) ?>">KosKita</a>
 <nav class="topnav">
@@ -24,12 +24,14 @@ function public_header(string $title): void {
   <a class="btn btn-outline" href="<?= e(url('login.php')) ?>">Masuk</a>
   <a class="btn" href="<?= e(url('register.php')) ?>">Daftar</a>
 <?php else: ?>
+  <?php if (!$compact): ?>
   <a href="<?= e(url('index.php#kamar')) ?>">Kamar</a>
   <a href="<?= e(url('index.php#fasilitas')) ?>">Fasilitas</a>
+  <?php endif; ?>
   <?php if ($u['role'] !== 'USER' || $u['user_status'] === 'TENANT'): ?><a href="<?= e(url(homeFor($u))) ?>">Dashboard</a>
   <?php elseif ($u['user_status'] === 'PAYMENT_PENDING'): ?><a href="<?= e(url('first_payment.php')) ?>">Pembayaran</a>
   <?php elseif ($u['id_room']): ?><a href="<?= e(url('onboarding.php')) ?>">Pesanan saya</a><?php endif; ?>
-  <?php if (APP_DEBUG && $u['role'] === 'USER'): ?><a href="<?= e(url('mailbox.php')) ?>">Email</a><?php endif; ?>
+  <?php if (!$compact && APP_DEBUG && $u['role'] === 'USER'): ?><a href="<?= e(url('mailbox.php')) ?>">Email</a><?php endif; ?>
   <span class="user-profile-chip">
     <span class="user-chip-avatar" aria-hidden="true">
       <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round">

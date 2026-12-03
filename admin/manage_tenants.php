@@ -18,7 +18,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     } elseif ($act === 'checkout') {                // lepas kamar dan kembalikan akun ke calon penghuni
         $db->beginTransaction();
         $db->prepare("UPDATE users SET user_status='GUEST',id_room=NULL WHERE id_user=?")->execute([$id]);
-        $db->prepare("UPDATE rooms SET status_kamar='AVAILABLE' WHERE id_room=?")->execute([$t['rid']]);
+        $db->prepare("UPDATE rooms SET status_kamar='AVAILABLE', hold_expires_at=NULL, hold_reminder_sent_at=NULL WHERE id_room=?")->execute([$t['rid']]);
         $db->commit();
         flash('success', $t['nama_lengkap'] . ' telah checkout. Akun dapat memesan kamar kembali dan riwayat tetap tersimpan.');
     }

@@ -1,11 +1,24 @@
 <?php
 require_once __DIR__ . '/../config/auth.php';
 require_once __DIR__ . '/../config/layout.php';
+require_once __DIR__ . '/../config/hold.php';
 $u = checkRole(['ADMIN']); $db = db(); $ids = adminKosanIds(); $arr = pgArr($ids);
 
 function roomOf(PDO $db, int $id, string $arr): ?array {
-    $s = $db->prepare('SELECT r.*,(SELECT id_user FROM users WHERE id_room=r.id_room LIMIT 1) AS occupant FROM rooms r WHERE r.id_room=? AND r.id_kosan=ANY(CAST(? AS int[]))');
+    $s = $db->prepare("SELECT r.*, u.id_user AS occupant, u.nama_lengkap AS occupant_name,
+            u.email AS occupant_email, u.user_status AS occupant_status,
+            (EXTRACT(EPOCH FROM (r.hold_expires_at - NOW())))::int AS hold_seconds
+        FROM rooms r LEFT JOIN users u ON u.id_room=r.id_room AND u.role='USER'
+        WHERE r.id_room=? AND r.id_kosan=ANY(CAST(? AS int[]))");
     $s->execute([$id, $arr]); return $s->fetch() ?: null;
+}
+
+function holdCountdown($seconds): string {
+    if ($seconds === null) return '';
+    $sec = max(0, (int)$seconds);
+    $h = intdiv($sec, 3600);
+    $m = intdiv($sec % 3600, 60);
+    return $h > 0 ? ($h . ' jam ' . $m . ' menit') : ($m . ' menit');
 }
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
@@ -15,6 +28,33 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         if (!$r) flash('error', 'Kamar tidak ditemukan.');
         elseif ($r['occupant']) flash('error', 'Kamar masih terikat dengan penghuni/pemesan, tidak dapat dihapus.');
         else { foreach (jsonList($r['foto_kamar']) as $f) deleteFile($f); $db->prepare('DELETE FROM rooms WHERE id_room=?')->execute([$r['id_room']]); flash('success', 'Kamar dihapus.'); }
+        redirect('admin/manage_rooms.php');
+    }
+    if ($act === 'release_hold') {
+        $idRoom = (int)($_POST['id_room'] ?? 0);
+        $room = roomOf($db, $idRoom, $arr);
+        if (!$room) flash('error', 'Kamar tidak ditemukan.');
+        elseif ($room['status_kamar'] !== 'ON_HOLD') flash('error', 'Kamar tidak sedang ditahan.');
+        elseif (($room['occupant_status'] ?? '') !== 'GUEST') flash('error', 'Hold tidak dapat dilepas. Berkas calon penghuni sudah diunggah; gunakan menu Verifikasi.');
+        else {
+            try {
+                $info = releaseRoomHold($db, $idRoom);
+                if (!$info) {
+                    flash('error', 'Hold tidak dapat dilepas saat ini.');
+                } else {
+                    $sent = sendMail((int)$info['id_user'], $info['email'], 'Pemesanan kamar dilepas',
+                        '<p>Halo ' . e($info['nama_lengkap']) . ',</p>'
+                        . '<p>Pemesanan kamar <b>' . e($info['nama_kos']) . ' · Kamar ' . e($info['nomor_kamar']) . '</b> telah <b>dilepas</b> oleh pengelola karena berkas identitas belum dilengkapi.</p>'
+                        . '<p>Kamar kembali tersedia untuk umum. Silakan pilih kamar lain dan ajukan pemesanan kembali.</p>',
+                        ['Pilih kamar', absUrl('index.php#kamar')], $info['nama_lengkap']);
+                    flash($sent ? 'success' : 'error', $sent
+                        ? 'Hold kamar dilepas dan email pemberitahuan dikirim.'
+                        : 'Hold kamar dilepas, tetapi email pemberitahuan gagal dikirim. Periksa SMTP_PASS dan PHP error log.');
+                }
+            } catch (Throwable $t) {
+                flash('error', 'Gagal melepas hold kamar.');
+            }
+        }
         redirect('admin/manage_rooms.php');
     }
     if ($act === 'save') {
@@ -58,8 +98,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 $edit = isset($_GET['edit']) ? roomOf($db, (int)$_GET['edit'], $arr) : null;
 $editFac = []; if ($edit) { $s = $db->prepare('SELECT id_facility FROM room_facilities WHERE id_room=?'); $s->execute([$edit['id_room']]); $editFac = array_map('intval', $s->fetchAll(PDO::FETCH_COLUMN)); }
 $ks = $db->prepare('SELECT id_kosan,nama_kos FROM kosan WHERE id_kosan=ANY(CAST(? AS int[])) ORDER BY nama_kos'); $ks->execute([$arr]); $kosans = $ks->fetchAll();
-$rs = $db->prepare("SELECT r.*,k.nama_kos,(SELECT string_agg(f.nama_fasilitas,', ' ORDER BY f.nama_fasilitas) FROM room_facilities rf JOIN facilities f USING(id_facility) WHERE rf.id_room=r.id_room) AS fas
-    FROM rooms r JOIN kosan k USING(id_kosan) WHERE r.id_kosan=ANY(CAST(? AS int[])) ORDER BY k.nama_kos,r.nomor_kamar"); $rs->execute([$arr]); $rooms = $rs->fetchAll();
+$rs = $db->prepare("SELECT r.*,k.nama_kos,
+        u.nama_lengkap AS occupant_name, u.email AS occupant_email, u.user_status AS occupant_status,
+        (EXTRACT(EPOCH FROM (r.hold_expires_at - NOW())))::int AS hold_seconds,
+        (SELECT string_agg(f.nama_fasilitas,', ' ORDER BY f.nama_fasilitas) FROM room_facilities rf JOIN facilities f USING(id_facility) WHERE rf.id_room=r.id_room) AS fas
+    FROM rooms r JOIN kosan k USING(id_kosan)
+    LEFT JOIN users u ON u.id_room=r.id_room AND u.role='USER'
+    WHERE r.id_kosan=ANY(CAST(? AS int[])) ORDER BY k.nama_kos,r.nomor_kamar"); $rs->execute([$arr]); $rooms = $rs->fetchAll();
 $facs = allFacilities(); $ePhotos = $edit ? jsonList($edit['foto_kamar']) : [];
 
 app_start('ADMIN', 'rooms', 'Kelola Kamar', 'Tambah, ubah, atau hapus unit kamar, tarif, fasilitas, dan foto.');
@@ -274,6 +319,29 @@ app_start('ADMIN', 'rooms', 'Kelola Kamar', 'Tambah, ubah, atau hapus unit kamar
   </div>
 </form>
 
+<?php if ($edit && $edit['status_kamar'] === 'ON_HOLD' && ($edit['occupant_status'] ?? '') === 'GUEST'): ?>
+<div class="card mr-card" style="margin-top:1rem;border:1.5px solid var(--amber);">
+  <div class="row-between" style="margin-bottom:.85rem;">
+    <h3 style="margin:0">Hold Kamar Aktif</h3>
+    <span class="badge badge-amber">Menunggu Berkas</span>
+  </div>
+  <p class="small muted" style="margin:0 0 .35rem">
+    Calon penghuni: <b><?= e($edit['occupant_name'] ?? '-') ?></b>
+    <?php if (!empty($edit['occupant_email'])): ?> · <?= e($edit['occupant_email']) ?><?php endif; ?>
+  </p>
+  <p class="small muted" style="margin:0 0 1rem">
+    Sisa waktu unggah berkas: <b><?= e(holdCountdown($edit['hold_seconds'] ?? null)) ?></b>.
+    Hold otomatis dilepas bila berkas tidak diunggah. Pelepasan manual hanya tersedia selama calon belum mengunggah berkas.
+  </p>
+  <form method="post" data-confirm="Lepas hold kamar <?= e($edit['nomor_kamar']) ?>? Kamar kembali tersedia dan calon penghuni menerima email.">
+    <?= csrf_field() ?>
+    <input type="hidden" name="action" value="release_hold">
+    <input type="hidden" name="id_room" value="<?= (int)$edit['id_room'] ?>">
+    <button class="btn btn-red">Lepas Hold Sekarang</button>
+  </form>
+</div>
+<?php endif; ?>
+
 <!-- Daftar Kamar -->
 <div class="card mr-card">
   <div class="row-between" style="margin-bottom: 1rem;">
@@ -298,7 +366,11 @@ app_start('ADMIN', 'rooms', 'Kelola Kamar', 'Tambah, ubah, atau hapus unit kamar
             <td><?= e($r['nama_kos']) ?></td>
             <td><b><?= e($r['nomor_kamar']) ?></b></td>
             <td><?= rupiah($r['harga_per_bulan']) ?></td>
-            <td><?= statusBadge('room', $r['status_kamar']) ?></td>
+            <td><?= statusBadge('room', $r['status_kamar']) ?>
+              <?php if ($r['status_kamar'] === 'ON_HOLD' && $r['hold_seconds'] !== null): ?>
+                <div class="small muted">Sisa <?= e(holdCountdown($r['hold_seconds'])) ?></div>
+              <?php endif; ?>
+            </td>
             <td>
               <?php if ($r['fas']): ?>
                 <div class="fas-pills">
@@ -312,6 +384,14 @@ app_start('ADMIN', 'rooms', 'Kelola Kamar', 'Tambah, ubah, atau hapus unit kamar
             </td>
             <td class="actions">
               <a class="btn btn-outline btn-sm" href="<?= e(url('admin/manage_rooms.php?edit=' . $r['id_room'])) ?>">Ubah</a>
+              <?php if ($r['status_kamar'] === 'ON_HOLD' && ($r['occupant_status'] ?? '') === 'GUEST'): ?>
+                <form method="post" class="inline" data-confirm="Lepas hold kamar <?= e($r['nomor_kamar']) ?>? Kamar kembali tersedia dan calon penghuni menerima email.">
+                  <?= csrf_field() ?>
+                  <input type="hidden" name="action" value="release_hold">
+                  <input type="hidden" name="id_room" value="<?= $r['id_room'] ?>">
+                  <button class="btn btn-red btn-sm">Lepas Hold</button>
+                </form>
+              <?php endif; ?>
               <form method="post" class="inline" data-confirm="Hapus kamar <?= e($r['nomor_kamar']) ?>?">
                 <?= csrf_field() ?>
                 <input type="hidden" name="action" value="delete">

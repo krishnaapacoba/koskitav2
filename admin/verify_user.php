@@ -61,7 +61,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $db->prepare("UPDATE user_documents SET status='REJECTED', catatan=? WHERE id_user=? AND status='PENDING'")->execute([$note, $id]);
         
         // 2. Kembalikan status kamar menjadi AVAILABLE agar bisa dipesan orang lain
-        $db->prepare("UPDATE rooms SET status_kamar='AVAILABLE' WHERE id_room=?")->execute([$cand['id_room']]);
+        $db->prepare("UPDATE rooms SET status_kamar='AVAILABLE', hold_expires_at=NULL, hold_reminder_sent_at=NULL WHERE id_room=?")->execute([$cand['id_room']]);
         
         // 3. Kembalikan status user menjadi GUEST dan lepas kamar yang dipesan
         $db->prepare("UPDATE users SET user_status='GUEST', id_room=NULL WHERE id_user=?")->execute([$id]);

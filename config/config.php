@@ -9,6 +9,8 @@ define('DB_PASS', getenv('DB_PASS') ?: 'ksd');
 define('APP_DEBUG', true);                 // true: menu "Email" (kotak email simulasi) tampil
 define('APP_URL', rtrim((string)(getenv('APP_URL') ?: ''), '/'));
 define('MAX_UPLOAD', 5 * 1024 * 1024);     // 5 MB per file
+define('HOLD_DURATION_HOURS', 12);         // batas waktu calon penghuni mengunggah berkas sejak booking
+define('HOLD_REMINDER_HOURS', 3);          // kirim pengingat sekian jam sebelum hold kedaluwarsa
 
 date_default_timezone_set('Asia/Jakarta');
 

@@ -1,6 +1,7 @@
 <?php
 require_once __DIR__ . '/config/auth.php';
 require_once __DIR__ . '/config/layout.php';
+require_once __DIR__ . '/config/hold.php';
 $u = checkLogin();                                   // wajib login/daftar untuk memesan
 $idRoom = (int)($_GET['room'] ?? $_POST['room'] ?? 0);
 if ($u['role'] !== 'USER') { flash('error', 'Hanya calon penghuni yang dapat memesan kamar.'); redirect(homeFor($u)); }
@@ -26,7 +27,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         if ($assignedUser->fetchColumn() !== false) {
             throw new RuntimeException('Kamar masih terhubung dengan akun lain. Hubungi pengelola untuk memperbaikinya.');
         }
-        $db->prepare("UPDATE rooms SET status_kamar='ON_HOLD' WHERE id_room=?")->execute([$idRoom]);
+        setRoomHold($db, $idRoom);
         $db->prepare("UPDATE users SET id_room=?, user_status='GUEST' WHERE id_user=?")->execute([$idRoom, $u['id_user']]);
         $db->commit();
         flash('success', 'Kamar berhasil ditahan untuk Anda. Lengkapi berkas identitas agar pemesanan diproses.');

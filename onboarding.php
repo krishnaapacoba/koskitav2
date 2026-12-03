@@ -1,6 +1,7 @@
 <?php
 require_once __DIR__ . '/config/auth.php';
 require_once __DIR__ . '/config/layout.php';
+require_once __DIR__ . '/config/hold.php';
 $u = checkRole(['USER']); $db = db();
 if ($u['user_status'] === 'TENANT') redirect('tenant/dashboard.php');
 if ($u['user_status'] === 'PAYMENT_PENDING') redirect('first_payment.php');
@@ -36,7 +37,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $u['user_status'] === 'GUEST' && !e
         $docsDel = $db->prepare('SELECT file_path FROM user_documents WHERE id_user=?'); $docsDel->execute([$id]);
         foreach ($docsDel->fetchAll(PDO::FETCH_COLUMN) as $f) deleteFile($f);
         $db->prepare('DELETE FROM user_documents WHERE id_user=?')->execute([$id]);
-        $db->prepare("UPDATE rooms SET status_kamar='AVAILABLE' WHERE id_room=?")->execute([$u['id_room']]);
+        $db->prepare("UPDATE rooms SET status_kamar='AVAILABLE', hold_expires_at=NULL, hold_reminder_sent_at=NULL WHERE id_room=?")->execute([$u['id_room']]);
         $db->prepare('UPDATE users SET id_room=NULL WHERE id_user=?')->execute([$id]);
         $db->commit();
         flash('success', 'Pesanan dibatalkan.'); redirect('index.php#kamar');
@@ -83,6 +84,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $u['user_status'] === 'GUEST' && !e
         }
         $db->prepare('INSERT INTO user_documents(id_user,document_type,file_path) VALUES (?,CAST(? AS doc_type_enum),?)')->execute([$id, $t, $path]);
     }
+    clearRoomHold($db, (int)$u['id_room']);
     $db->prepare("UPDATE users SET user_status='PENDING_VERIFICATION' WHERE id_user=?")->execute([$id]);
     $db->commit();
     require_once __DIR__ . '/config/mailer.php';
@@ -115,7 +117,7 @@ foreach ($docs as $d) {
 
 $isPending = ($u['user_status'] === 'PENDING_VERIFICATION');
 
-public_header('Berkas identitas');
+public_header('Berkas identitas', true);
 ?>
 
 <style>
