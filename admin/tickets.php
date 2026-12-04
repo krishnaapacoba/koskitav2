@@ -293,22 +293,6 @@ app_start('ADMIN', 'tickets', 'Tiket Pengaduan', 'Pantau dan perbarui progres la
     padding-top: .8rem;
     border-top: 1px solid #F0EDE5;
   }
-  .adm-status-form {
-    display: inline-flex;
-    align-items: center;
-    gap: .45rem;
-  }
-  .adm-status-form select {
-    margin-top: 0;
-    padding: .42rem 2rem .42rem .6rem;
-    font-size: .84rem;
-    background-color: #FAF9F5;
-    border-radius: 10px;
-    min-width: 140px;
-    width: auto;
-  }
-  .adm-status-form .btn { padding: .42rem .85rem; white-space: nowrap; }
-
   .adm-noresult {
     display: none;
     text-align: center;
@@ -404,8 +388,6 @@ app_start('ADMIN', 'tickets', 'Tiket Pengaduan', 'Pantau dan perbarui progres la
     .adm-stats { grid-template-columns: repeat(2, 1fr); }
     .adm-search { max-width: none; }
     .adm-foot .btn { flex: 1; }
-    .adm-status-form { flex: 1; }
-    .adm-status-form select { flex: 1; }
   }
   @media (max-width: 520px) {
     .adm-stats { grid-template-columns: 1fr; }
@@ -544,17 +526,6 @@ app_start('ADMIN', 'tickets', 'Tiket Pengaduan', 'Pantau dan perbarui progres la
                   onclick="openProgressModal(this)">
             <?= $progData ? 'Progres (' . count($progData) . ')' : 'Tambah Progres' ?>
           </button>
-
-          <form method="post" class="adm-status-form">
-            <?= csrf_field() ?>
-            <input type="hidden" name="id_ticket" value="<?= $t['id_ticket'] ?>">
-            <select name="status" aria-label="Ubah status tiket">
-              <option value="OPEN" <?= $t['status'] === 'OPEN' ? 'selected' : '' ?>>Terbuka</option>
-              <option value="IN_PROGRESS" <?= $t['status'] === 'IN_PROGRESS' ? 'selected' : '' ?>>Diproses</option>
-              <option value="RESOLVED" <?= $t['status'] === 'RESOLVED' ? 'selected' : '' ?>>Selesai</option>
-            </select>
-            <button class="btn btn-sm" type="submit">Simpan</button>
-          </form>
         </div>
       </article>
     <?php endforeach; ?>

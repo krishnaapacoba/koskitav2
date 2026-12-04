@@ -19,7 +19,9 @@ function page_foot(): void { echo '<script src="' . e(url('assets/js/app.js')) .
 function public_header(string $title, bool $compact = false): void {
     $u = currentUser(); page_head($title, 'public'); ?>
 <header class="topbar"><a class="brand" href="<?= e(url('index.php')) ?>">KosKita</a>
-<nav class="topnav">
+<button class="nav-toggle" type="button" aria-label="Buka menu" aria-expanded="false" aria-controls="primaryNav" data-nav-toggle="primaryNav"><span></span><span></span><span></span></button>
+<nav class="topnav" id="primaryNav">
+<button type="button" class="nav-drawer-close" data-nav-close aria-label="Tutup menu">&times;</button>
 <?php if (!$u): ?>
   <a class="btn btn-outline" href="<?= e(url('login.php')) ?>">Masuk</a>
   <a class="btn" href="<?= e(url('register.php')) ?>">Daftar</a>
@@ -44,6 +46,7 @@ function public_header(string $title, bool $compact = false): void {
   <a class="btn btn-outline" href="<?= e(url('logout.php')) ?>">Keluar</a>
 <?php endif; ?>
 </nav></header>
+<div class="nav-backdrop" data-nav-backdrop hidden></div>
 <main class="container"><?= flash_html() ?>
 <?php }
 function public_footer(): void { echo '</main><footer class="footer">© ' . date('Y') . ' KosKita · All Rights Reserved.</footer>'; page_foot(); }
@@ -67,13 +70,18 @@ function app_start(string $role, string $active, string $title, string $sub = ''
     ];
     page_head($title, 'app-page'); ?>
 <div class="app">
-  <aside class="sidebar"><a class="brand" href="<?= e(url($menus[$role]['dashboard'][1])) ?>">KosKita</a>
+  <aside class="sidebar" id="appSidebar">
+    <div class="sidebar-top">
+      <a class="brand" href="<?= e(url($menus[$role]['dashboard'][1])) ?>">KosKita</a>
+      <button class="nav-toggle" type="button" aria-label="Buka menu" aria-expanded="false" aria-controls="appNav" data-nav-toggle="appSidebar"><span></span><span></span><span></span></button>
+    </div>
     <?php if ($role === 'SUPERADMIN'): ?><div class="role-label">Superadmin</div><?php elseif ($role === 'ADMIN'): ?><div class="role-label">Admin Site</div><?php endif; ?>
-    <nav>
+    <nav id="appNav">
       <?php foreach ($menus[$role] as $k => [$label, $href]): ?><a href="<?= e(url($href)) ?>" class="<?= $k === $active ? 'active' : '' ?>"><?= e($label) ?></a><?php endforeach; ?>
     </nav>
     <a class="sidebar-logout" href="<?= e(url('logout.php')) ?>">Keluar</a>
   </aside>
+  <div class="nav-backdrop" data-nav-backdrop hidden></div>
   <main class="app-main">
     <h1><?= e($title) ?></h1><?php if ($sub): ?><p class="sub"><?= e($sub) ?></p><?php endif; ?>
     <?= flash_html() ?>

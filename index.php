@@ -54,7 +54,7 @@ $hasUser = (bool)$u;
 $isEligibleGuest = ($u && $u['role'] === 'USER' && $u['user_status'] === 'GUEST' && empty($u['id_room']));
 $canBook = (!$hasUser or $isEligibleGuest);
 
-public_header('Temukan kamar kos');
+public_header('Temukan kamar kos', true);
 ?>
 
 <style>
@@ -102,7 +102,7 @@ public_header('Temukan kamar kos');
   .fac-check-item:has(input:checked) { background: var(--soft); border-color: var(--teal); color: var(--teal-d); font-weight: 700; }
 
   /* Grid Kamar */
-  .rooms-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(310px, 1fr)); gap: 1.5rem; }
+  .rooms-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 310px), 1fr)); gap: 1.5rem; }
   .room-card { border-radius: 20px; padding: 1.25rem; transition: transform .18s ease, box-shadow .18s ease, border-color .18s ease; }
   .room-card:not(.is-unavailable):hover { transform: translateY(-4px); box-shadow: 0 12px 24px rgba(42, 50, 43, .06); border-color: #B4C89F; }
   .room-photo { height: 190px; background: #EEF4ED; color: #5B7457; font-weight: 600; }
@@ -117,6 +117,9 @@ public_header('Temukan kamar kos');
   @media (max-width: 560px) {
     .filter-box { padding: 1.2rem; }
     .filter-top-grid { grid-template-columns: 1fr; }
+    .filter-top-grid .btn { width: 100%; }
+    .room-foot { flex-direction: column; align-items: stretch; gap: .65rem; }
+    .room-foot .btn { width: 100%; }
   }
 </style>
 
@@ -127,7 +130,7 @@ public_header('Temukan kamar kos');
 
 <?php if ($u) candidate_banner($u); ?>
 
-<form class="filter-box" method="get" action="<?= e(url('index.php')) ?>#kamar" id="filter">
+<form class="filter-box" method="get" action="<?= e(url('index.php')) ?>#kamar" id="fasilitas">
   <div class="filter-top-grid">
     <label class="field">Kategori
       <select name="kategori">
@@ -150,7 +153,7 @@ public_header('Temukan kamar kos');
   </div>
 
   <?php if ($facs): ?>
-    <div class="filter-fac-row" id="fasilitas">
+    <div class="filter-fac-row">
       <span class="filter-sub-lbl">Filter Fasilitas <span>(bisa pilih lebih dari satu)</span></span>
       <div class="fac-check-grid">
         <?php foreach ($facs as $f): ?>

@@ -113,6 +113,12 @@ app_start('ADMIN', 'payment', 'Pembayaran', 'Kelola QRIS dan verifikasi pembayar
   .verify-actions { display: flex; justify-content: space-between; align-items: center; gap: .75rem; flex-wrap: wrap; margin-top: 1rem; padding-top: .9rem; border-top: 1px solid var(--line); }
   .reject-group { display: flex; align-items: center; gap: .5rem; flex-wrap: wrap; }
   .reject-group input[type="text"] { margin: 0; padding: .45rem .8rem; font-size: .85rem; border-radius: 10px; width: 240px; }
+
+  @media (max-width: 520px) {
+    .reject-group { width: 100%; }
+    .reject-group input[type="text"] { width: 100%; flex: 1 1 100%; }
+    .verify-actions > form, .verify-actions .btn { width: 100%; }
+  }
 </style>
 
 <!-- Ringkasan Statistik Pembayaran -->

@@ -40,7 +40,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 }
 if ($room['status_kamar'] !== 'AVAILABLE') { flash('error', 'Kamar ini tidak tersedia untuk dipesan.'); redirect('index.php#kamar'); }
 $photos = jsonList($room['foto_kamar']);
-public_header('Konfirmasi pemesanan'); ?>
+public_header('Konfirmasi pemesanan', true); ?>
 <div class="container narrow" style="padding:0">
 <h1>Konfirmasi pemesanan</h1><p class="sub">Kamar akan ditahan untuk Anda selama berkas identitas diverifikasi.</p>
 <div class="card">

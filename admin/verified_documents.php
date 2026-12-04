@@ -38,6 +38,11 @@ app_start('ADMIN', 'docs', 'Berkas Terverifikasi', 'Berkas identitas penghuni ya
 
   :root[data-theme=dark] .vd-doc-item { background: var(--surface-2); }
   :root[data-theme=dark] .vd-doc-media { background: var(--surface-3); }
+
+  @media (max-width: 520px) {
+    .vd-docs { display: grid; grid-template-columns: 1fr 1fr; }
+    .vd-doc-item { width: auto; }
+  }
 </style>
 
 <div class="vd-tabs">
