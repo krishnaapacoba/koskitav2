@@ -1,7 +1,54 @@
 <?php
 require_once __DIR__ . '/helpers.php';
+
+// Session berbasis DB (dibutuhkan di lingkungan serverless Vercel: filesystem tidak persisten).
+class KosKitaDbSessionHandler implements SessionHandlerInterface {
+    private PDO $db;
+    public function __construct(PDO $db) { $this->db = $db; }
+    public function open(string $path, string $name): bool { return true; }
+    public function close(): bool { return true; }
+    public function read(string $id): string|false {
+        try {
+            $s = $this->db->prepare('SELECT data FROM php_sessions WHERE id=? AND expires_at>NOW()');
+            $s->execute([$id]);
+            $d = $s->fetchColumn();
+            return $d === false ? '' : (string)$d;
+        } catch (Throwable $e) { return ''; }
+    }
+    public function write(string $id, string $data): bool {
+        try {
+            $s = $this->db->prepare("INSERT INTO php_sessions(id,data,expires_at)
+                VALUES(?,?,NOW() + INTERVAL '2 hours')
+                ON CONFLICT (id) DO UPDATE SET data=EXCLUDED.data, expires_at=EXCLUDED.expires_at");
+            $s->execute([$id, $data]);
+            return true;
+        } catch (Throwable $e) {
+            error_log('[KosKita session] write gagal: ' . $e->getMessage());
+            return false;
+        }
+    }
+    public function destroy(string $id): bool {
+        try { $this->db->prepare('DELETE FROM php_sessions WHERE id=?')->execute([$id]); } catch (Throwable $e) {}
+        return true;
+    }
+    public function gc(int $max_lifetime): int|false {
+        try {
+            $s = $this->db->prepare('DELETE FROM php_sessions WHERE expires_at<NOW()');
+            $s->execute();
+            return $s->rowCount();
+        } catch (Throwable $e) { return 0; }
+    }
+}
+
 if (session_status() === PHP_SESSION_NONE) {
-    session_set_cookie_params(['httponly' => true, 'samesite' => 'Lax']);
+    $secure = (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off')
+        || (($_SERVER['HTTP_X_FORWARDED_PROTO'] ?? '') === 'https');
+    session_set_cookie_params(['httponly' => true, 'samesite' => 'Lax', 'secure' => $secure]);
+    try {
+        session_set_save_handler(new KosKitaDbSessionHandler(db()), true);
+    } catch (Throwable $e) {
+        error_log('[KosKita session] handler DB gagal, fallback file: ' . $e->getMessage());
+    }
     session_start();
 }
 

@@ -3,6 +3,7 @@ config/config.php
 .codebase-memory/
 .env
 .env.*
+!.env.example
 
 # Database dumps
 *.sql
@@ -31,6 +32,9 @@ uploads/**
 # Dependencies
 vendor/
 node_modules/
+
+# Local tooling / plans
+.opencode/
 
 # OS & IDE files
 .DS_Store

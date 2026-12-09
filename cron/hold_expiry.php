@@ -2,7 +2,7 @@
 // Pengingat & pelepasan otomatis hold kamar untuk calon penghuni yang belum mengunggah berkas.
 // Jalankan setiap 5 menit, mis. lewat Windows Task Scheduler / cron:
 //   php C:\laragon\www\koskitav2\cron\hold_expiry.php
-if (PHP_SAPI !== 'cli') {
+if (PHP_SAPI !== 'cli' && !defined('KOSKITA_CRON')) {
     http_response_code(404);
     exit;
 }
@@ -90,6 +90,7 @@ try {
         . ', expired=' . $counts['expired']
         . ', email_failed=' . $counts['email_failed'] . PHP_EOL;
 } catch (Throwable $exception) {
-    fwrite(STDERR, 'Hold expiry failed: ' . $exception->getMessage() . PHP_EOL);
+    error_log('Hold expiry failed: ' . $exception->getMessage());
+    if (PHP_SAPI === 'cli') fwrite(STDERR, 'Hold expiry failed: ' . $exception->getMessage() . PHP_EOL);
     exit(1);
 }

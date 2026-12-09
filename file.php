@@ -15,12 +15,24 @@ if ($t === 'doc') {
     $s->execute([$id]); if ($r = $s->fetch()) { $list = jsonList($r['ticket_proof_path']); $path = $list[(int)($_GET['i'] ?? 0)] ?? null; $ownerId = $r['id_user']; $kosanId = $r['id_kosan']; }
 }
 $ok = $path && ($u['role'] === 'SUPERADMIN' || (int)$u['id_user'] === (int)$ownerId || ($u['role'] === 'ADMIN' && $kosanId && in_array((int)$kosanId, adminKosanIds(), true)));
-$full = $ok ? realpath(__DIR__ . '/' . $path) : false;
+if (!$ok || !$path) { http_response_code(404); exit('File tidak ditemukan.'); }
+
+$isDownload = ($_GET['download'] ?? '') === '1';
+$name = preg_replace('/[^A-Za-z0-9._-]/', '_', basename($path));
+
+if (supabaseConfigured() && storageBucketFor($path) !== null) {
+    $dl = supabaseDownload($path);
+    if (!$dl) { http_response_code(404); exit('File tidak ditemukan.'); }
+    header('Content-Type: ' . $dl['mime']);
+    header('Cache-Control: private, max-age=300'); header('X-Content-Type-Options: nosniff');
+    if ($isDownload) header('Content-Disposition: attachment; filename="' . $name . '"');
+    echo $dl['body'];
+    exit;
+}
+
+$full = realpath(__DIR__ . '/' . $path);
 if (!$full || strpos($full, realpath(__DIR__ . '/uploads')) !== 0) { http_response_code(404); exit('File tidak ditemukan.'); }
 header('Content-Type: ' . (new finfo(FILEINFO_MIME_TYPE))->file($full));
 header('Cache-Control: private, max-age=300'); header('X-Content-Type-Options: nosniff');
-if (($_GET['download'] ?? '') === '1') {
-    $name = preg_replace('/[^A-Za-z0-9._-]/', '_', basename($path));
-    header('Content-Disposition: attachment; filename="' . $name . '"');
-}
+if ($isDownload) header('Content-Disposition: attachment; filename="' . $name . '"');
 readfile($full);

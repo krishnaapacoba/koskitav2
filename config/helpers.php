@@ -4,8 +4,18 @@ require_once __DIR__ . '/database.php';
 function e($s): string { return htmlspecialchars((string)$s, ENT_QUOTES, 'UTF-8'); }
 function rupiah($n): string { return 'Rp ' . number_format((float)$n, 0, ',', '.'); }
 function clean($s): string { return trim(strip_tags((string)$s)); }
-function url(string $p = ''): string { return BASE_URL . '/' . ltrim($p, '/'); }
+function url(string $p = ''): string {
+    if ($p !== '' && strpos($p, 'uploads/') === 0) {
+        $public = storagePublicUrl($p);
+        if ($public !== null) return $public;
+    }
+    return BASE_URL . '/' . ltrim($p, '/');
+}
 function absUrl(string $p = ''): string {
+    if ($p !== '' && strpos($p, 'uploads/') === 0) {
+        $public = storagePublicUrl($p);
+        if ($public !== null) return $public;
+    }
     if (APP_URL !== '') return APP_URL . '/' . ltrim($p, '/');
     $s = (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off') ? 'https' : 'http';
     return $s . '://' . ($_SERVER['HTTP_HOST'] ?? 'localhost') . url($p);
@@ -69,20 +79,117 @@ function normalizeFiles(string $key): array {
     } elseif ($f['error'] !== UPLOAD_ERR_NO_FILE) $out[] = $f;
     return $out;
 }
+// ---------- Supabase Storage ----------
+function supabaseConfigured(): bool {
+    return SUPABASE_URL !== '' && SUPABASE_SERVICE_ROLE_KEY !== '';
+}
+// Petakan "uploads/<sub>/<name>" ke bucket + object key.
+function storageBucketFor(string $rel): ?array {
+    if (!preg_match('#^uploads/([a-z]+)/([A-Za-z0-9._-]+)$#', $rel, $m)) return null;
+    $sub = $m[1];
+    $publicSubs = ['rooms', 'qris'];
+    $isPublic = in_array($sub, $publicSubs, true);
+    return [
+        'bucket' => $isPublic ? SUPABASE_BUCKET_PUBLIC : SUPABASE_BUCKET_PRIVATE,
+        'key'    => $sub . '/' . $m[2],
+        'public' => $isPublic,
+    ];
+}
+function storagePublicUrl(string $rel): ?string {
+    if (!supabaseConfigured()) return null;
+    $b = storageBucketFor($rel);
+    if (!$b || !$b['public']) return null;
+    return SUPABASE_URL . '/storage/v1/object/public/' . $b['bucket'] . '/' . $b['key'];
+}
+function supabaseRequest(string $method, string $endpoint, ?string $body = null, ?string $contentType = null): array {
+    $ch = curl_init(SUPABASE_URL . $endpoint);
+    $headers = [
+        'Authorization: Bearer ' . SUPABASE_SERVICE_ROLE_KEY,
+        'apikey: ' . SUPABASE_SERVICE_ROLE_KEY,
+    ];
+    if ($contentType !== null) $headers[] = 'Content-Type: ' . $contentType;
+    $opts = [
+        CURLOPT_CUSTOMREQUEST  => $method,
+        CURLOPT_RETURNTRANSFER => true,
+        CURLOPT_HTTPHEADER     => $headers,
+        CURLOPT_TIMEOUT        => 30,
+        CURLOPT_CONNECTTIMEOUT => 10,
+    ];
+    if ($body !== null) $opts[CURLOPT_POSTFIELDS] = $body;
+    curl_setopt_array($ch, $opts);
+    $resp = curl_exec($ch);
+    $status = (int)curl_getinfo($ch, CURLINFO_HTTP_CODE);
+    $err = curl_error($ch);
+    curl_close($ch);
+    if ($resp === false) throw new RuntimeException('Koneksi ke Supabase Storage gagal: ' . $err);
+    return ['status' => $status, 'body' => (string)$resp];
+}
+function supabaseUpload(string $rel, string $tmp, string $mime): void {
+    $b = storageBucketFor($rel);
+    if (!$b) throw new RuntimeException('Path unggahan tidak valid.');
+    $endpoint = '/storage/v1/object/' . $b['bucket'] . '/' . $b['key'];
+    $bytes = file_get_contents($tmp);
+    if ($bytes === false) throw new RuntimeException('File sementara tidak terbaca.');
+    $ch = curl_init(SUPABASE_URL . $endpoint);
+    curl_setopt_array($ch, [
+        CURLOPT_CUSTOMREQUEST  => 'POST',
+        CURLOPT_RETURNTRANSFER => true,
+        CURLOPT_HTTPHEADER     => [
+            'Authorization: Bearer ' . SUPABASE_SERVICE_ROLE_KEY,
+            'apikey: ' . SUPABASE_SERVICE_ROLE_KEY,
+            'Content-Type: ' . $mime,
+            'x-upsert: true',
+        ],
+        CURLOPT_POSTFIELDS     => $bytes,
+        CURLOPT_TIMEOUT        => 60,
+        CURLOPT_CONNECTTIMEOUT => 10,
+    ]);
+    $resp = curl_exec($ch);
+    $status = (int)curl_getinfo($ch, CURLINFO_HTTP_CODE);
+    $err = curl_error($ch);
+    curl_close($ch);
+    if ($resp === false) throw new RuntimeException('Koneksi ke Supabase Storage gagal: ' . $err);
+    if ($status < 200 || $status >= 300) throw new RuntimeException('Unggah ke Supabase Storage gagal (' . $status . ').');
+}
+function supabaseDelete(string $rel): void {
+    $b = storageBucketFor($rel);
+    if (!$b) return;
+    try {
+        supabaseRequest('DELETE', '/storage/v1/object/' . $b['bucket'] . '/' . $b['key']);
+    } catch (Throwable $e) {
+        error_log('[KosKita storage] Hapus gagal: ' . $e->getMessage());
+    }
+}
+function supabaseDownload(string $rel): ?array {
+    $b = storageBucketFor($rel);
+    if (!$b) return null;
+    $res = supabaseRequest('GET', '/storage/v1/object/' . $b['bucket'] . '/' . $b['key']);
+    if ($res['status'] < 200 || $res['status'] >= 300) return null;
+    $mime = (new finfo(FILEINFO_MIME_TYPE))->buffer($res['body']) ?: 'application/octet-stream';
+    return ['body' => $res['body'], 'mime' => $mime];
+}
+
+// ---------- upload ----------
 function saveUpload(array $f, string $sub, array $allow = ['jpg', 'png', 'webp']): string {
     if ($f['error'] !== UPLOAD_ERR_OK) throw new RuntimeException('Gagal mengunggah file.');
-    if ($f['size'] > MAX_UPLOAD) throw new RuntimeException('Ukuran file maksimal 5 MB.');
+    if ($f['size'] > MAX_UPLOAD) throw new RuntimeException('Ukuran file maksimal 4 MB.');
     $mimes = ['jpg' => 'image/jpeg', 'png' => 'image/png', 'webp' => 'image/webp', 'pdf' => 'application/pdf'];
     $ext = array_search((new finfo(FILEINFO_MIME_TYPE))->file($f['tmp_name']), $mimes, true);
     if (!$ext || !in_array($ext, $allow, true)) throw new RuntimeException('Format file tidak didukung (' . strtoupper(implode('/', $allow)) . ').');
+    $name = bin2hex(random_bytes(10)) . '.' . $ext;
+    $rel = "uploads/$sub/$name";
+    if (supabaseConfigured()) {
+        supabaseUpload($rel, $f['tmp_name'], $mimes[$ext]);
+        return $rel;
+    }
     $dir = __DIR__ . '/../uploads/' . $sub;
     if (!is_dir($dir)) mkdir($dir, 0755, true);
-    $name = bin2hex(random_bytes(10)) . '.' . $ext;
     if (!move_uploaded_file($f['tmp_name'], "$dir/$name")) throw new RuntimeException('File tidak dapat disimpan. Periksa izin folder uploads.');
-    return "uploads/$sub/$name";
+    return $rel;
 }
 function deleteFile(?string $rel): void {
     if (!$rel || strpos($rel, 'uploads/') !== 0 || strpos($rel, '..') !== false) return;
+    if (supabaseConfigured() && storageBucketFor($rel) !== null) { supabaseDelete($rel); return; }
     $p = __DIR__ . '/../' . $rel;
     if (is_file($p)) @unlink($p);
 }

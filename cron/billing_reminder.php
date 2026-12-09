@@ -1,5 +1,5 @@
 <?php
-if (PHP_SAPI !== 'cli') {
+if (PHP_SAPI !== 'cli' && !defined('KOSKITA_CRON')) {
     http_response_code(404);
     exit;
 }
@@ -68,6 +68,7 @@ try {
     echo 'Billing reminders complete (' . $todayText . '): H-3=' . $counts['H-3']
         . ', due-today=' . $counts['DUE'] . ', failed=' . $counts['FAILED'] . PHP_EOL;
 } catch (Throwable $exception) {
-    fwrite(STDERR, 'Billing reminder failed: ' . $exception->getMessage() . PHP_EOL);
+    error_log('Billing reminder failed: ' . $exception->getMessage());
+    if (PHP_SAPI === 'cli') fwrite(STDERR, 'Billing reminder failed: ' . $exception->getMessage() . PHP_EOL);
     exit(1);
 }

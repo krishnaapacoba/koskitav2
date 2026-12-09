@@ -1,0 +1,13 @@
+.env
+.env.*
+.git/
+.vscode/
+.idea/
+*.log
+*.sql
+*.sql.gz
+database/
+uploads/
+vendor/
+node_modules/
+.opencode/
