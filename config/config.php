@@ -49,6 +49,17 @@ define('HOLD_REMINDER_HOURS', 3);          // kirim pengingat sekian jam sebelum
 
 date_default_timezone_set('Asia/Jakarta');
 
+// Kontrol error: di produksi (APP_DEBUG=false) jangan tampilkan notice/warning ke output
+// agar tidak merusak header() (mis. notice deprecation PHP 8.5). Tetap dicatat ke log.
+if (APP_DEBUG) {
+    ini_set('display_errors', '1');
+    error_reporting(E_ALL);
+} else {
+    ini_set('display_errors', '0');
+    ini_set('log_errors', '1');
+    error_reporting(E_ALL & ~E_DEPRECATED & ~E_NOTICE);
+}
+
 // BASE_URL: prefix path aplikasi.
 // - Vercel (serverless, root domain): '' kecuali di-override lewat env BASE_URL.
 // - Lokal: deteksi otomatis seperti sebelumnya (mis. "/koskita" di XAMPP/Laragon).

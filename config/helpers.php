@@ -120,7 +120,6 @@ function supabaseRequest(string $method, string $endpoint, ?string $body = null,
     $resp = curl_exec($ch);
     $status = (int)curl_getinfo($ch, CURLINFO_HTTP_CODE);
     $err = curl_error($ch);
-    curl_close($ch);
     if ($resp === false) throw new RuntimeException('Koneksi ke Supabase Storage gagal: ' . $err);
     return ['status' => $status, 'body' => (string)$resp];
 }
@@ -147,9 +146,11 @@ function supabaseUpload(string $rel, string $tmp, string $mime): void {
     $resp = curl_exec($ch);
     $status = (int)curl_getinfo($ch, CURLINFO_HTTP_CODE);
     $err = curl_error($ch);
-    curl_close($ch);
     if ($resp === false) throw new RuntimeException('Koneksi ke Supabase Storage gagal: ' . $err);
-    if ($status < 200 || $status >= 300) throw new RuntimeException('Unggah ke Supabase Storage gagal (' . $status . ').');
+    if ($status < 200 || $status >= 300) {
+        error_log('[KosKita storage] upload gagal status=' . $status . ' body=' . substr((string)$resp, 0, 500));
+        throw new RuntimeException('Unggah ke Supabase Storage gagal (' . $status . ').');
+    }
 }
 function supabaseDelete(string $rel): void {
     $b = storageBucketFor($rel);
